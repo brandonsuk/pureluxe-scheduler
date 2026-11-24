@@ -50,4 +50,7 @@ export const env = {
   appUrl: process.env.NEXT_PUBLIC_API_URL || "",
   airtableApiKey: process.env.AIRTABLE_API_KEY || "",
   airtableBaseId: process.env.AIRTABLE_BASE_ID || "appZDUQjR3bZB3tNs",
+  // Phone notifications via the CRM app (pureluxe-crm /api/push?op=send). Both unset = off.
+  pushSendUrl: process.env.PUSH_SEND_URL || "",
+  pushSendSecret: process.env.PUSH_SEND_SECRET || "",
 };

@@ -120,6 +120,28 @@ function cancellationLeadHtml(date: string, startTime: string, rebookUrl: string
   );
 }
 
+// Phone notification to Brandon + Tomasz through the CRM app. Never throws, gives up after 4s, off when env unset.
+function shortDate(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return date;
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+export async function sendPushAlert(msg: { kind: "booking" | "cancel"; title: string; body: string; url?: string; tag?: string }) {
+  if (!env.pushSendUrl || !env.pushSendSecret) return;
+  try {
+    const res = await fetch(env.pushSendUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Push-Secret": env.pushSendSecret },
+      body: JSON.stringify(msg),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) console.warn("push_alert_failed", res.status, (await res.text()).slice(0, 200));
+  } catch (error) {
+    console.warn("push_alert_failed", error instanceof Error ? error.message : String(error));
+  }
+}
+
 export async function sendBookingNotifications(payload: BookingPayload) {
   const leadEmailText = `PureLuxe booking confirmed: ${payload.date} at ${payload.startTime} (${payload.durationMins} mins) at ${payload.address}.
 
@@ -135,6 +157,13 @@ ${manageLinksText(payload.appointmentId)}`;
     }),
     sendSms(payload.clientPhone, leadSmsText),
     sendEmail("admin@pureluxe.co.uk", "New PureLuxe booking", adminText),
+    sendPushAlert({
+      kind: "booking",
+      title: "📅 New booking",
+      body: `${payload.clientName} · ${shortDate(payload.date)} ${payload.startTime} · ${payload.address}`,
+      url: "/?tab=visits",
+      tag: payload.appointmentId ? `booking-${payload.appointmentId}` : undefined,
+    }),
   ]);
 }
 
@@ -156,6 +185,12 @@ export async function sendCancellationNotifications(
     }),
     sendEmail(env.adminAlertEmail, "PureLuxe booking cancelled", adminText),
     ...(sendSmsEnabled ? [sendSms(payload.clientPhone, text)] : []),
+    sendPushAlert({
+      kind: "cancel",
+      title: "❌ Visit cancelled",
+      body: [payload.clientName, `${shortDate(payload.date)} ${payload.startTime}`, payload.address].filter(Boolean).join(" · "),
+      url: "/?tab=visits",
+    }),
   ]);
 }
 
