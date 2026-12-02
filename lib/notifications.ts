@@ -449,8 +449,9 @@ function reminder24hHtml(payload: ReminderPayload): string {
 }
 
 export async function sendReminder24h(payload: ReminderPayload) {
-  const smsBody = `Your PureLuxe quote visit is tomorrow at ${payload.startTime}. Reply "YES" by 8am to confirm you'll be in.`;
-  // Email can't handle a YES reply, so it keeps the fuller details + cancel option.
+  // Plain reminder (YES-to-confirm add-on ended 29 Nov 2026; Allan confirms visits by hand).
+  // A "YES" reply is still handled by the inbound SMS route and ticks Appointment Confirmed.
+  const smsBody = `Reminder: your PureLuxe quote visit is tomorrow, ${payload.date} at ${payload.startTime}, ${payload.address}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`;
   const emailBody = payload.appointmentId
     ? `Reminder: your PureLuxe quote visit is tomorrow, ${payload.date} at ${payload.startTime}, ${payload.address}. Allan ${SURVEYOR_PHONE}.\n\n${manageLinksText(payload.appointmentId)}`
     : `Reminder: your PureLuxe quote visit is tomorrow, ${payload.date} at ${payload.startTime}, ${payload.address}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`;
