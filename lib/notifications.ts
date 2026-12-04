@@ -3,6 +3,7 @@ import twilio from "twilio";
 import { env } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase";
 import { manageUrl } from "@/lib/manage-links";
+import { firstFit, firstName, smsDate, smsTime, toGsm } from "@/lib/sms-text";
 
 // Allan, our surveyor, does the quote visits. Customer replies still forward to Tomasz
 // (app/api/twilio/inbound-sms), so only the number shown to customers changes here.
@@ -126,7 +127,11 @@ export async function sendBookingNotifications(payload: BookingPayload) {
 Allan, our surveyor, will be coming to quote. His number is ${SURVEYOR_PHONE} in case you need it.
 
 ${manageLinksText(payload.appointmentId)}`;
-  const leadSmsText = `PureLuxe booking confirmed: ${payload.date} at ${payload.startTime} (${payload.durationMins} mins), ${payload.address}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`;
+  const when = `${smsDate(payload.date)} at ${smsTime(payload.startTime)}`;
+  const leadSmsText = firstFit(
+    `PureLuxe booking confirmed: ${when}, ${payload.address}. Allan, our surveyor: ${SURVEYOR_PHONE}. Reply CA to cancel.`,
+    `PureLuxe booking confirmed: ${when}. Allan, our surveyor: ${SURVEYOR_PHONE}. Reply CA to cancel.`,
+  );
   const adminText = `New booking: ${payload.clientName}, ${payload.date} ${payload.startTime}, ${payload.address}, ${payload.durationMins} mins, readiness: ${payload.readinessLevel}.`;
 
   await Promise.allSettled([
@@ -404,7 +409,7 @@ async function sendSms(to: string, body: string): Promise<boolean> {
   await twilioClient.messages.create({
     from: env.twilioPhoneNumber,
     to,
-    body,
+    body: toGsm(body),
   });
   await Promise.allSettled([
     incrementRateLimit(`sms:recipient:${to}`),
@@ -451,7 +456,7 @@ function reminder24hHtml(payload: ReminderPayload): string {
 export async function sendReminder24h(payload: ReminderPayload) {
   // Plain reminder (YES-to-confirm add-on ended 29 Nov 2026; Allan confirms visits by hand).
   // A "YES" reply is still handled by the inbound SMS route and ticks Appointment Confirmed.
-  const smsBody = `Reminder: your PureLuxe quote visit is tomorrow, ${payload.date} at ${payload.startTime}, ${payload.address}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`;
+  const smsBody = reminderSmsText(payload);
   const emailBody = payload.appointmentId
     ? `Reminder: your PureLuxe quote visit is tomorrow, ${payload.date} at ${payload.startTime}, ${payload.address}. Allan ${SURVEYOR_PHONE}.\n\n${manageLinksText(payload.appointmentId)}`
     : `Reminder: your PureLuxe quote visit is tomorrow, ${payload.date} at ${payload.startTime}, ${payload.address}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`;
@@ -463,9 +468,17 @@ export async function sendReminder24h(payload: ReminderPayload) {
   ]);
 }
 
+function reminderSmsText(p: { date: string; startTime: string; address: string }): string {
+  const when = `${smsDate(p.date)} at ${smsTime(p.startTime)}`;
+  return firstFit(
+    `Reminder: your PureLuxe quote visit is tomorrow, ${when}, ${p.address}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`,
+    `Reminder: your PureLuxe quote visit is tomorrow, ${when}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`,
+  );
+}
+
 /** @deprecated use sendReminder24h */
 export async function sendReminder24hSms(payload: Pick<ReminderPayload, "clientPhone" | "date" | "startTime" | "address">) {
-  const body = `Reminder: your PureLuxe quote visit is tomorrow, ${payload.date} at ${payload.startTime}, ${payload.address}. Allan ${SURVEYOR_PHONE}. Reply CA to cancel.`;
+  const body = reminderSmsText(payload);
   await sendSms(payload.clientPhone, body);
 }
 
@@ -488,8 +501,16 @@ function abandonedLeadHtml(payload: AbandonedLeadPayload): string {
   );
 }
 
+function abandonedSmsText(p: AbandonedLeadPayload): string {
+  const first = firstName(p.clientName);
+  return firstFit(
+    ...(first ? [`Hi ${first}, finish booking your free PureLuxe quote visit here: ${p.resumeLink}`] : []),
+    `Finish booking your free PureLuxe quote visit here: ${p.resumeLink}`,
+  );
+}
+
 export async function sendAbandonedLeadFollowUp(payload: AbandonedLeadPayload) {
-  const smsBody = `Hi ${payload.clientName}, you're almost booked for your free PureLuxe quote visit. Finish here: ${payload.resumeLink}`;
+  const smsBody = abandonedSmsText(payload);
   await Promise.allSettled([
     sendSms(payload.clientPhone, smsBody),
     sendEmail(payload.clientEmail, "Complete your PureLuxe booking", smsBody, {
@@ -499,7 +520,7 @@ export async function sendAbandonedLeadFollowUp(payload: AbandonedLeadPayload) {
 }
 
 export async function sendAbandonedLeadSms(payload: AbandonedLeadPayload) {
-  const body = `Hi ${payload.clientName}, you're almost booked for your free PureLuxe quote visit. Finish here: ${payload.resumeLink}`;
+  const body = abandonedSmsText(payload);
   await sendSms(payload.clientPhone, body);
 }
 
