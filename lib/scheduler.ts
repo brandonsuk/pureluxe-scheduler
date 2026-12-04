@@ -423,6 +423,24 @@ function addMinutesToTime(time: string, mins: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
+/**
+ * The day-end time of the open-hours window a time falls in, so a booking re-check uses the same
+ * drive-home deadline as the slot search. Undefined when no window matches or the read fails
+ * (validateCandidateSlot then falls back to 17:00, as before).
+ */
+export async function fetchSlotDayEndTime(date: string, startTime: string): Promise<string | undefined> {
+  try {
+    const windows = await fetchWorkingDays(date, 1);
+    const startMins = timeToMinutes(startTime);
+    const match = windows.find(
+      (w) => w.date === date && timeToMinutes(w.start_time) <= startMins && startMins <= timeToMinutes(w.end_time),
+    );
+    return match?.end_time;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function validateCandidateSlot(input: SlotInput, existing: TimedBlockWithLoc[]): Promise<ValidationResult> {
   const start = combineDateTime(input.date, input.start_time);
   const end = new Date(start.getTime() + input.duration_mins * 60 * 1000);

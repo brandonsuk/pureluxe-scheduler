@@ -14,6 +14,7 @@ vi.mock("@/lib/http", () => ({
 }));
 vi.mock("@/lib/scheduler", () => ({
   fetchDayAppointments: async () => [],
+  fetchSlotDayEndTime: async () => undefined,
   validateCandidateSlot: async () => ({ valid: true, reason: "" }),
 }));
 vi.mock("@/lib/notifications", () => ({ sendBookingNotifications: vi.fn(async () => undefined) }));

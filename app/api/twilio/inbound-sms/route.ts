@@ -2,7 +2,7 @@ import twilio from "twilio";
 import { env } from "@/lib/env";
 import { cancelCalendarEvent, cancelCalendarEventByAppointmentId, createCalendarEvent } from "@/lib/google-calendar";
 import { sendCancellationNotifications } from "@/lib/notifications";
-import { fetchDayAppointments, validateCandidateSlot } from "@/lib/scheduler";
+import { fetchDayAppointments, fetchSlotDayEndTime, validateCandidateSlot } from "@/lib/scheduler";
 import { supabaseAdmin } from "@/lib/supabase";
 import { addMins, todayIsoDate } from "@/lib/time";
 import { markAirtableAppointmentCancelled, markAirtableAppointmentConfirmed } from "@/lib/airtable-sync";
@@ -185,6 +185,7 @@ export async function POST(request: Request) {
       start_time: toRestore.start_time,
       duration_mins: toRestore.duration_mins,
       location: { lat: toRestore.lat, lng: toRestore.lng },
+      dayEndTime: await fetchSlotDayEndTime(toRestore.date, toRestore.start_time),
     }, existing);
 
     if (!availability.valid) {

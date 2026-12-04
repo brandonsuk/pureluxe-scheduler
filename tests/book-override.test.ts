@@ -10,7 +10,12 @@ vi.mock("@/lib/http", () => ({
   jsonError: (m: string, _r: Request, s = 400) => new Response(JSON.stringify({ error: m }), { status: s }),
 }));
 const validate = vi.fn(async () => ({ valid: false, reason: "max_drive" }));
-vi.mock("@/lib/scheduler", () => ({ fetchDayAppointments: async () => dayBlocks, validateCandidateSlot: validate }));
+const dayEnd = vi.fn(async (_date: string, _time: string): Promise<string | undefined> => "18:00");
+vi.mock("@/lib/scheduler", () => ({
+  fetchDayAppointments: async () => dayBlocks,
+  fetchSlotDayEndTime: dayEnd,
+  validateCandidateSlot: validate,
+}));
 vi.mock("@/lib/notifications", () => ({ sendBookingNotifications: vi.fn(async () => undefined) }));
 vi.mock("@/lib/google-calendar", () => ({ createCalendarEvent: vi.fn(async () => null), cancelCalendarEvent: vi.fn(async () => undefined) }));
 const booked = vi.fn(async (..._args: unknown[]) => undefined);
@@ -43,6 +48,11 @@ describe("POST /api/book force (CRM book anyway)", () => {
     expect((await call({})).status).toBe(409);
     expect(validate).toHaveBeenCalledTimes(1);
     expect(inserts).toHaveLength(0);
+  });
+  it("re-checks with the open-hours day end, as the slot search does (evening slots were refused)", async () => {
+    await call({ start_time: "17:45" });
+    expect(dayEnd).toHaveBeenCalledWith(base.date, "17:45");
+    expect(validate).toHaveBeenCalledWith(expect.objectContaining({ start_time: "17:45", dayEndTime: "18:00" }), []);
   });
   it("force with a wrong or missing password is refused and books nothing", async () => {
     expect((await call({ force: true, admin_password: "no" })).status).toBe(401);

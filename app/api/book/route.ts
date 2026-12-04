@@ -4,7 +4,7 @@ import { jsonError, jsonOk } from "@/lib/http";
 import { bookSchema } from "@/lib/validators";
 import { addDays, format } from "date-fns";
 import { addMins } from "@/lib/time";
-import { fetchDayAppointments, validateCandidateSlot } from "@/lib/scheduler";
+import { fetchDayAppointments, fetchSlotDayEndTime, validateCandidateSlot } from "@/lib/scheduler";
 import { supabaseAdmin } from "@/lib/supabase";
 import { sendBookingNotifications } from "@/lib/notifications";
 import { createCalendarEvent, cancelCalendarEvent } from "@/lib/google-calendar";
@@ -110,6 +110,8 @@ export async function POST(request: Request) {
         duration_mins: payload.duration_mins,
         location: { lat: payload.lat, lng: payload.lng },
         overrideMaxDrive: payload.override_max_drive,
+        // Same drive-home deadline as the slot search (without it, evening slots it offered were refused).
+        dayEndTime: await fetchSlotDayEndTime(payload.date, payload.start_time),
       },
       existing,
     );
