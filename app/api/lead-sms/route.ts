@@ -16,7 +16,7 @@ function toE164(raw: string): string {
 }
 
 // CRM one-tap lead texts (18 Nov 2026). Admin only (the CRM server adds the password).
-// Body: { template: "missed_call" | "as_discussed", name, phone, email?, postcode?, admin_password }
+// Body: { template: one of LEAD_SMS_TEMPLATES, name, phone, email?, postcode?, admin_password }
 // Returns { ok: true, sent: boolean }; sent=false means a rate limit or Twilio not set up.
 export async function POST(request: Request) {
   try {

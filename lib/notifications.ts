@@ -548,7 +548,8 @@ export async function sendQualificationSms(payload: {
 
 // One-tap texts from the CRM lead card (18 Nov 2026). Fixed wording that needs no reply,
 // each with the funnel booking page prefilled (name, phone, email, postcode).
-export const LEAD_SMS_TEMPLATES = ["missed_call", "as_discussed"] as const;
+// 15 Dec 2026: + booking_link (no call yet), rebook (cancelled / no-show), last_try (after a few calls).
+export const LEAD_SMS_TEMPLATES = ["missed_call", "as_discussed", "booking_link", "rebook", "last_try"] as const;
 export type LeadSmsTemplate = (typeof LEAD_SMS_TEMPLATES)[number];
 
 export function leadBookingLink(p: { clientName: string; clientPhone: string; clientEmail?: string; postcode?: string }): string {
@@ -565,10 +566,18 @@ export function leadBookingLink(p: { clientName: string; clientPhone: string; cl
 export function leadSmsBody(template: LeadSmsTemplate, clientName: string, bookingLink: string): string {
   const first = (clientName.trim().split(/\s+/)[0] || "").replace(/[^A-Za-z'-]/g, "");
   const hi = first ? `Hi ${first}` : "Hi";
-  if (template === "missed_call") {
-    return `${hi}, it's PureLuxe Bathrooms. Sorry we missed you. Book your free bathroom visit at a time that suits you here, your details are already filled in: ${bookingLink}`;
+  switch (template) {
+    case "missed_call":
+      return `${hi}, it's PureLuxe Bathrooms. We just tried to call you. Book your free bathroom visit at a time that suits you here, your details are already filled in: ${bookingLink}`;
+    case "booking_link":
+      return `${hi}, it's PureLuxe Bathrooms, thanks for your enquiry. Book your free bathroom visit at a time that suits you here, your details are already filled in: ${bookingLink}`;
+    case "rebook":
+      return `${hi}, it's PureLuxe Bathrooms. Sorry your visit didn't go ahead. Pick a new time that suits you here, your details are already filled in: ${bookingLink}`;
+    case "last_try":
+      return `${hi}, it's PureLuxe Bathrooms. We've tried you a few times, so we'll leave it here. If you'd still like a free visit, book any time: ${bookingLink}`;
+    default:
+      return `${hi}, thanks for your time on the phone. As promised, here's the link to book your free PureLuxe bathroom visit, your details are already filled in: ${bookingLink}`;
   }
-  return `${hi}, thanks for your time on the phone. As promised, here's the link to book your free PureLuxe bathroom visit, your details are already filled in: ${bookingLink}`;
 }
 
 export async function sendLeadTemplateSms(payload: {

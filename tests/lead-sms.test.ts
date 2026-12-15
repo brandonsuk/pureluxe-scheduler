@@ -5,7 +5,7 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} }));
 
-import { leadBookingLink, leadSmsBody } from "@/lib/notifications";
+import { LEAD_SMS_TEMPLATES, leadBookingLink, leadSmsBody } from "@/lib/notifications";
 
 describe("lead one-tap texts", () => {
   const link = leadBookingLink({ clientName: "Jane Smith", clientPhone: "+447700900123", clientEmail: "j@x.co", postcode: "EH12 9XX" });
@@ -21,7 +21,7 @@ describe("lead one-tap texts", () => {
   });
 
   it("uses the first name and plain GSM text", () => {
-    for (const t of ["missed_call", "as_discussed"] as const) {
+    for (const t of LEAD_SMS_TEMPLATES) {
       const b = leadSmsBody(t, "Jane Smith", link);
       expect(b.startsWith("Hi Jane, ")).toBe(true);
       expect(b.endsWith(link)).toBe(true);
