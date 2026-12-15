@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getDriveMinutes } from "@/lib/distance";
+import { estimateDriveMinutes, getDriveMinutes, resetTomTomBreakerForTests } from "@/lib/distance";
 
 vi.mock("@/lib/env", () => ({
   env: { tomtomApiKey: "test-key", distanceProvider: "tomtom", googleMapsApiKey: "" },
@@ -189,16 +189,41 @@ describe("TomTom retry cap", () => {
     expect(retried()).toHaveLength(1);
   });
 
-  it("leaves other TomTom errors as they were: no nudging, no caching", async () => {
+  it("estimates from distance when TomTom fails (quota, outage), then skips TomTom for 5 min", async () => {
     const a = pt(16);
     const b = pt(17);
-    reply = () => new Response("Internal error", { status: 500 });
+    reply = () => new Response("Developer Over Qps / quota", { status: 403 });
 
     const first = callsDuring();
-    expect(await run(getDriveMinutes(a, b, weekday("10:00")))).toBeInstanceOf(Error);
+    const est = await run(getDriveMinutes(a, b, weekday("10:00")));
+    expect(est).toBe(estimateDriveMinutes(a, b, "weekday:midday"));
     expect(first()).toHaveLength(1);
 
+    // Breaker open: no TomTom calls at all, other routes estimated straight away.
+    const during = callsDuring();
+    expect(typeof (await run(getDriveMinutes(pt(18), pt(19), weekday("08:00"))))).toBe("number");
+    expect(during()).toHaveLength(0);
+
+    // After 5 min TomTom is tried again, and the estimate was never cached.
+    vi.advanceTimersByTime(5 * 60 * 1000 + 1000);
     reply = () => ok(600);
     expect(await run(getDriveMinutes(a, b, weekday("10:00")))).toBe(10);
+  });
+
+  it("a bad address still blocks the slot, even while estimating", async () => {
+    resetTomTomBreakerForTests();
+    reply = () => mapMatchFail("Destination");
+    expect(await run(getDriveMinutes(pt(30), pt(31), weekday("10:00")))).toBeInstanceOf(Error);
+  });
+
+  it("estimate is close to real drive times and slower at peak", () => {
+    const motherwell = { lat: 55.7858, lng: -3.9819 };
+    const linlithgow = { lat: 55.9766, lng: -3.6 }; // TomTom midday 41 min
+    expect(estimateDriveMinutes(motherwell, linlithgow, "weekday:midday")).toBeGreaterThanOrEqual(38);
+    expect(estimateDriveMinutes(motherwell, linlithgow, "weekday:midday")).toBeLessThanOrEqual(44);
+    expect(estimateDriveMinutes(motherwell, linlithgow, "weekday:am-peak")).toBeGreaterThan(
+      estimateDriveMinutes(motherwell, linlithgow, "weekday:midday"),
+    );
+    expect(estimateDriveMinutes(motherwell, motherwell, "weekday:midday")).toBe(0);
   });
 });

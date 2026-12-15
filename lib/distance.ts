@@ -522,8 +522,24 @@ export async function getDriveMinutes(origin: Location, destination: Location, d
     throw new Error("TomTom distance provider is required");
   }
 
+  // TomTom is down or out of quota: estimate instead of hiding the slot. A warm-up stops (nothing to warm).
+  if (tomTomBrokenUntil > Date.now()) {
+    if (warmup) throw new WarmupYieldError();
+    return estimateDriveMinutes(origin, destination, resolved?.bandKey);
+  }
+
   const requestPromise = (async () => {
-    const minutes = await getTomTomDriveMinutes(origin, destination, resolved?.departAt);
+    let minutes: number;
+    try {
+      minutes = await getTomTomDriveMinutes(origin, destination, resolved?.departAt);
+    } catch (error) {
+      const message = errorMessage(error);
+      // A bad address still blocks the slot, as before. Anything else (quota, outage, network) estimates.
+      if (isUnroutableError(message)) throw error;
+      openTomTomBreaker(message);
+      if (warmup) throw new WarmupYieldError();
+      return estimateDriveMinutes(origin, destination, resolved?.bandKey);
+    }
     driveCache.set(key, { minutes, expiresAt: Date.now() + (resolved ? BANDED_CACHE_TTL_MS : CACHE_TTL_MS) });
     return minutes;
   })();
@@ -534,6 +550,51 @@ export async function getDriveMinutes(origin: Location, destination: Location, d
   } finally {
     inflightDriveRequests.delete(key);
   }
+}
+
+// ---- Fallback when TomTom fails (quota used up, outage, network) ----
+// Before 15 Dec 2026 any TomTom error hid the slot, so a used-up quota hid every slot (no bookings 10-15 Dec).
+// Now a failure opens a breaker: for the next few minutes no TomTom calls are made (no retry flood, no
+// 275 ms queue per call) and drive times come from straight-line distance. Estimates are never cached
+// or shared, so real TomTom times return as soon as it works again.
+const TOMTOM_BREAKER_MS = 5 * 60 * 1000;
+// Fitted 15 Dec 2026 on 16 real TomTom drive times (both home bases, 20-43 km): within about 4 min,
+// worst 7 min (South Queensferry, mostly motorway, estimated long).
+const ESTIMATE_BASE_MINS = 14;
+const ESTIMATE_MINS_PER_KM = 0.85;
+const ESTIMATE_PEAK_FACTOR = 1.15;
+let tomTomBrokenUntil = 0;
+
+function openTomTomBreaker(message: string): void {
+  const wasOpen = tomTomBrokenUntil > Date.now();
+  tomTomBrokenUntil = Date.now() + TOMTOM_BREAKER_MS;
+  if (!wasOpen) {
+    // eslint-disable-next-line no-console
+    console.error("[distance] TomTom failing, using distance estimates for 5 min", {
+      status: /\(TomTom\): (\d{3})/.exec(message)?.[1] ?? "no status",
+    });
+  }
+}
+
+function straightLineKm(a: Location, b: Location): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/** Drive minutes estimated from straight-line distance; peak bands (and live lookups) priced 15% slower. */
+export function estimateDriveMinutes(origin: Location, destination: Location, bandKey?: string): number {
+  const km = straightLineKm(origin, destination);
+  if (km < 0.05) return 0;
+  const peak = !bandKey || bandKey.includes("am-peak") || bandKey.includes("pm-peak");
+  return Math.ceil((ESTIMATE_BASE_MINS + ESTIMATE_MINS_PER_KM * km) * (peak ? ESTIMATE_PEAK_FACTOR : 1));
+}
+
+/** Test hook: close the breaker. */
+export function resetTomTomBreakerForTests(): void {
+  tomTomBrokenUntil = 0;
 }
 
 type RouteEnd = "origin" | "destination";

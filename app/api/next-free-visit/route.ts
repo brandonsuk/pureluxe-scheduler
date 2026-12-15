@@ -5,7 +5,8 @@ import { findAvailableDates, type PreferredWindow } from "@/lib/scheduler";
 
 // Read-only. The earliest date with a free 60-minute design visit, checked from the home base, for the
 // "Next free design visit: Tue 9 Dec" line on landing page D. It books nothing and writes nothing.
-// Cached at Vercel's edge for 30 minutes, so visitors share one result instead of each running a search.
+// Cached at Vercel's edge for 24 hours (Brandon, 15 Dec 2026: once a day), so visitors share one result
+// instead of each running a search. It was 30 min, which cost up to 48 full date searches of TomTom a day.
 // The real calendar later checks the visitor's own address, so a far address may get a later first day.
 
 export const OPTIONS = corsOptions;
@@ -26,7 +27,7 @@ export async function GET() {
       { date },
       {
         headers: {
-          "Cache-Control": "public, max-age=0, s-maxage=1800, stale-while-revalidate=3600",
+          "Cache-Control": "public, max-age=0, s-maxage=86400, stale-while-revalidate=3600",
           "Access-Control-Allow-Origin": "*",
         },
       },
